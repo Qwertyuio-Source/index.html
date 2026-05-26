@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenCSL v3.0 — 中国手语全身肢体实时识别</title>
+<style>
+:root {
+  --bg:#080d1a; --surface:#0f1729; --surface2:#182236; --surface3:#1f2d47;
+  --border:#263350; --primary:#4f8cf7; --accent:#a78bfa; --accent2:#f472b6;
+  --success:#22c55e; --warning:#f59e0b; --danger:#ef4444;
+  --text:#f1f5f9; --text2:#cbd5e1; --text3:#94a3b8; --text4:#64748b;
+  --radius:14px; --radius-sm:8px; --shadow:0 8px 32px rgba(0,0,0,0.5);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{font-size:15px}
+body{font-family:'Inter','PingFang SC','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.header{background:rgba(15,23,41,0.88);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);padding:12px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;position:sticky;top:0;z-index:200}
+.logo{display:flex;align-items:center;gap:9px;font-size:1.2rem;font-weight:800}
+.logo .grad{background:linear-gradient(135deg,#7aafff,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.badges{display:flex;gap:10px;flex-wrap:wrap}
+.badge{padding:5px 12px;border-radius:20px;font-size:0.73rem;font-weight:600;border:1px solid var(--border);background:var(--surface2);display:flex;align-items:center;gap:5px}
+.badge .d{width:7px;height:7px;border-radius:50%}
+.badge .d.g{background:var(--success);box-shadow:0 0 6px var(--success)}
+.badge .d.y{background:var(--warning);animation:pulse 1.5s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+.main-grid{display:grid;grid-template-columns:1fr 430px;gap:14px;padding:14px;max-width:1600px;margin:0 auto;min-height:calc(100vh - 140px)}
+@media(max-width:1050px){.main-grid{grid-template-columns:1fr}}
+.video-panel{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column}
+.video-stage{position:relative;aspect-ratio:4/3;background:#000;overflow:hidden}
+.video-stage video,.video-stage canvas{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain}
+.video-stage canvas{z-index:3}
+.hud{position:absolute;top:10px;left:10px;z-index:5;display:flex;flex-direction:column;gap:4px;pointer-events:none}
+.hud-chip{padding:4px 10px;background:rgba(0,0,0,0.7);border-radius:12px;font-size:0.72rem;color:var(--text2);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;gap:4px}
+.hud-chip .v{font-weight:700;font-family:'JetBrains Mono',monospace}
+.hud-chip .v.blue{color:#7aafff}.hud-chip .v.green{color:#4ade80}.hud-chip .v.yellow{color:var(--warning)}
+.ctrl-bar{display:flex;gap:7px;padding:10px 14px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--border);background:var(--surface2)}
+.btn{display:inline-flex;align-items:center;gap:5px;padding:8px 15px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface3);color:var(--text);cursor:pointer;font-size:0.8rem;font-weight:500;transition:0.2s;white-space:nowrap;font-family:inherit;user-select:none}
+.btn:hover{background:var(--border);border-color:var(--primary)}
+.btn:active{transform:scale(0.96)}
+.btn.go{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600}
+.btn.go:hover{background:#2563eb;box-shadow:0 4px 14px rgba(79,140,247,0.35)}
+.btn:disabled{opacity:0.4;pointer-events:none}
+.results-panel{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow);display:flex;flex-direction:column;max-height:calc(100vh - 160px);overflow:hidden}
+.panel-hdr{padding:14px 16px;border-bottom:1px solid var(--border);font-weight:700;font-size:0.92rem;display:flex;align-items:center;gap:8px}
+.panel-hdr .n{font-size:0.72rem;color:var(--text4);margin-left:auto}
+.result-hero{padding:18px 20px;text-align:center;border-bottom:1px solid var(--border)}
+.result-word{font-size:3.2rem;font-weight:800;letter-spacing:2px;line-height:1.2;min-height:55px;background:linear-gradient(135deg,#7aafff,var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;transition:all 0.3s}
+.result-conf{font-size:1rem;color:var(--success);font-weight:600;margin-top:4px}
+.result-desc{font-size:0.75rem;color:var(--text4);margin-top:2px}
+.conf-bar{width:100%;height:6px;background:var(--surface3);border-radius:3px;margin-top:10px;overflow:hidden}
+.conf-fill{height:100%;border-radius:3px;transition:width 0.35s;background:linear-gradient(90deg,var(--success),#7aafff,var(--accent))}
+.body-status{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px;border-bottom:1px solid var(--border)}
+.body-card{padding:10px 12px;border-radius:var(--radius-sm);background:var(--surface2);border:1px solid transparent;transition:0.2s;text-align:center}
+.body-card.active-left{border-color:rgba(79,140,247,0.4);background:rgba(79,140,247,0.06)}
+.body-card.active-right{border-color:rgba(34,197,94,0.4);background:rgba(34,197,94,0.06)}
+.body-card .bc-label{font-size:0.68rem;color:var(--text4);text-transform:uppercase;letter-spacing:0.5px}
+.body-card .bc-gesture{font-size:1.05rem;font-weight:700;margin:3px 0}
+.body-card.active-left .bc-gesture{color:#7aafff}.body-card.active-right .bc-gesture{color:#4ade80}
+.body-card .bc-position{font-size:0.68rem;color:var(--text4)}
+.body-card .bc-arm{font-size:0.7rem;color:var(--text3);margin-top:2px}
+.posture-row{padding:8px 14px;border-bottom:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.posture-tag{padding:3px 10px;border-radius:10px;font-size:0.68rem;font-weight:600;background:var(--surface3);border:1px solid var(--border)}
+.candidate-list{padding:6px 14px;flex:1;overflow-y:auto}
+.cand-row{display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:var(--radius-sm);transition:0.2s;cursor:default}
+.cand-row:hover{background:var(--surface2)}
+.cand-row.r0{background:rgba(79,140,247,0.07);border:1px solid rgba(79,140,247,0.2)}
+.cand-rank{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.68rem;font-weight:800;flex-shrink:0;background:var(--surface3);color:var(--text3)}
+.cand-row.r0 .cand-rank{background:var(--primary);color:#fff}
+.cand-info{flex:1;min-width:0}.cand-word{font-weight:600;font-size:0.85rem}
+.cand-context{font-size:0.65rem;color:var(--text4)}
+.cand-score{font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:var(--text3);text-align:right;min-width:48px}
+.cand-bar{width:55px;height:4px;background:var(--surface3);border-radius:2px;overflow:hidden;flex-shrink:0}
+.cand-bar-fill{height:100%;border-radius:2px;transition:width 0.3s}
+.cand-bar-fill.h{background:var(--success)}.cand-bar-fill.m{background:var(--warning)}.cand-bar-fill.l{background:var(--text4)}
+.footer-bar{background:var(--surface);border-top:1px solid var(--border);padding:10px 20px;display:flex;justify-content:center;gap:20px;flex-wrap:wrap;font-size:0.7rem;color:var(--text4)}
+.toasts{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:300;display:flex;flex-direction:column;gap:5px;align-items:center}
+.toast{padding:10px 20px;border-radius:var(--radius-sm);font-size:0.8rem;background:var(--surface);border:1px solid var(--border);color:var(--text);box-shadow:var(--shadow);animation:su 0.35s ease,fo 0.3s 2.7s forwards;max-width:500px;text-align:center}
+.toast.e{border-color:var(--danger);color:var(--danger)}.toast.s{border-color:var(--success);color:var(--success)}
+@keyframes su{from{transform:translateY(25px);opacity:0}to{transform:translateY(0);opacity:1}}@keyframes fo{to{opacity:0;transform:translateY(-8px)}}
+@media(max-width:600px){.result-word{font-size:2.3rem;min-height:42px}.ctrl-bar{gap:4px;padding:7px}.btn{padding:6px 10px;font-size:0.72rem}.body-status{grid-template-columns:1fr 1fr;gap:5px;padding:8px}}
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="logo"><span style="font-size:1.5rem">🤟</span><span class="grad">OpenCSL v3.0</span></div>
+  <div class="badges">
+    <span class="badge"><span class="d" id="poseDot"></span><span id="poseLabel">身体姿态</span></span>
+    <span class="badge"><span class="d" id="handDot"></span><span id="handLabel">手部检测</span></span>
+    <span class="badge"><span class="d" id="modeDot"></span><span id="modeLabel">规则引擎</span></span>
+  </div>
+</header>
+
+<div class="main-grid">
+  <div class="video-panel">
+    <div class="video-stage" id="videoStage">
+      <video id="vid" playsinline autoplay muted></video>
+      <canvas id="cvs"></canvas>
+      <div class="hud">
+        <div class="hud-chip"><span>⚡FPS</span><span class="v blue" id="fpsV">0</span></div>
+        <div class="hud-chip"><span>🧍姿态</span><span class="v green" id="poseV">-</span></div>
+        <div class="hud-chip"><span>🖐️手部</span><span class="v yellow" id="handV">0</span></div>
+        <div class="hud-chip"><span>⏱️推理</span><span class="v" id="infV">0ms</span></div>
+      </div>
+    </div>
+    <div class="ctrl-bar">
+      <button class="btn go" id="btnCam">📷 启动</button>
+      <button class="btn" id="btnPause">⏯️ 暂停</button>
+      <button class="btn" id="btnFlip">🔄 翻转</button>
+      <span style="margin-left:auto;font-size:0.7rem;color:var(--text4)" id="perfL"></span>
+    </div>
+  </div>
+
+  <div class="results-panel">
+    <div class="panel-hdr">🏆 全身识别结果<span class="n" id="vocabN">60词</span></div>
+    <div class="result-hero">
+      <div class="result-word" id="resWord">--</div>
+      <div class="result-conf" id="resConf">等待检测...</div>
+      <div class="result-desc" id="resDesc"></div>
+      <div class="conf-bar"><div class="conf-fill" id="confFill" style="width:0%"></div></div>
+    </div>
+    <div class="body-status">
+      <div class="body-card active-left" id="bodyCardL">
+        <div class="bc-label">🫲 左臂+左手</div><div class="bc-gesture">--</div>
+        <div class="bc-position">位置: --</div><div class="bc-arm">手臂: --</div>
+      </div>
+      <div class="body-card active-right" id="bodyCardR">
+        <div class="bc-label">🫱 右臂+右手</div><div class="bc-gesture">--</div>
+        <div class="bc-position">位置: --</div><div class="bc-arm">手臂: --</div>
+      </div>
+    </div>
+    <div class="posture-row" id="postureRow"><span style="font-size:0.7rem;color:var(--text4)">全身姿态:</span></div>
+    <div class="candidate-list" id="candList"><div style="text-align:center;padding:30px;color:var(--text4)">👆 启动摄像头后自动识别</div></div>
+  </div>
+</div>
+
+<footer class="footer-bar">
+  <span>🧍 MediaPipe Pose</span><span>🖐️ MediaPipe Hands</span>
+  <span>🇨🇳 GB/T 24435-2009</span><span>📐 全身肢体分析</span><span>📦 OpenCSL v3.0</span>
+</footer>
+
+<div class="toasts" id="toasts"></div>
+
+<script type="module">
+// ============================================================
+// OpenCSL v3.0 - 中国手语全身肢体实时识别
+// ============================================================
+import { PoseLandmarker, HandLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/vision_bundle.mjs';
+
+const POSE={NOSE:0,LEFT_SHOULDER:11,RIGHT_SHOULDER:12,LEFT_ELBOW:13,RIGHT_ELBOW:14,LEFT_WRIST:15,RIGHT_WRIST:16,LEFT_HIP:23,RIGHT_HIP:24,MOUTH_LEFT:9,MOUTH_RIGHT:10,LEFT_EAR:7,RIGHT_EAR:8};
+const HKP={WRIST:0,THUMB_CMC:1,THUMB_MCP:2,THUMB_IP:3,THUMB_TIP:4,INDEX_MCP:5,INDEX_PIP:6,INDEX_DIP:7,INDEX_TIP:8,MIDDLE_MCP:9,MIDDLE_PIP:10,MIDDLE_DIP:11,MIDDLE_TIP:12,RING_MCP:13,RING_PIP:14,RING_DIP:15,RING_TIP:16,PINKY_MCP:17,PINKY_PIP:18,PINKY_DIP:19,PINKY_TIP:20};
+const FINGER_DEFS=[{name:'thumb',idx:[HKP.THUMB_CMC,HKP.THUMB_MCP,HKP.THUMB_IP,HKP.THUMB_TIP],isThumb:true},{name:'index',idx:[HKP.INDEX_MCP,HKP.INDEX_PIP,HKP.INDEX_DIP,HKP.INDEX_TIP]},{name:'middle',idx:[HKP.MIDDLE_MCP,HKP.MIDDLE_PIP,HKP.MIDDLE_DIP,HKP.MIDDLE_TIP]},{name:'ring',idx:[HKP.RING_MCP,HKP.RING_PIP,HKP.RING_DIP,HKP.RING_TIP]},{name:'pinky',idx:[HKP.PINKY_MCP,HKP.PINKY_PIP,HKP.PINKY_DIP,HKP.PINKY_TIP]}];
+const TIPS=[HKP.THUMB_TIP,HKP.INDEX_TIP,HKP.MIDDLE_TIP,HKP.RING_TIP,HKP.PINKY_TIP];
+const POSE_LINES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[0,1],[0,4],[9,10]];
+const HAND_LINES=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[0,9],[9,10],[10,11],[11,12],[0,13],[13,14],[14,15],[15,16],[0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]];
+
+function vd(a,b){return Math.hypot((a.x||0)-(b.x||0),(a.y||0)-(b.y||0),(a.z||0)-(b.z||0))}
+function va(a,b,c){const ab=[(a.x||0)-(b.x||0),(a.y||0)-(b.y||0)],cb=[(c.x||0)-(b.x||0),(c.y||0)-(b.y||0)],d=ab[0]*cb[0]+ab[1]*cb[1],m=Math.hypot(ab[0],ab[1])*Math.hypot(cb[0],cb[1]);return m<1e-8?180:Math.acos(Math.max(-1,Math.min(1,d/m)))*180/Math.PI}
+function cl(v,l,h){return Math.max(l,Math.min(h,v))}
+
+function toast(m,t=''){const e=document.createElement('div');e.className='toast '+(t||'');e.textContent=m;D.toasts.appendChild(e);setTimeout(()=>e.remove(),3000)}
+
+const S={camRunning:false,facingMode:'user',stream:null,poseLM:null,handLM:null,mpPose:false,mpHand:false,hands:[],paused:false,lastRecog:0,recogInt:400,fps:0,fc:0,lastFpsT:0,infTime:0,result:null,history:[],histSize:10,rafId:null};
+const D={};['vid','cvs','videoStage','fpsV','poseV','handV','infV','btnCam','btnPause','btnFlip','perfL','resWord','resConf','resDesc','confFill','candList','bodyCardL','bodyCardR','postureRow','poseDot','poseLabel','handDot','handLabel','modeDot','modeLabel','vocabN','toasts'].forEach(id=>{D[id]=document.getElementById(id)});
+
+function fingerFlex(lm,fd){const p=fd.idx.map(i=>lm[i]||{x:0,y:0,z:0});if(fd.isThumb){const a=va(p[0],p[1],p[2]);return cl(1-(a-60)/120,0,1)}const pa=va(p[0],p[1],p[2]),da=va(p[1],p[2],p[3]);return cl(1-(pa-60)/120,0,1)*0.6+cl(1-(da-60)/120,0,1)*0.4}
+
+function bodyZones(pose){if(!pose||pose.length<25)return null;const n=pose[POSE.NOSE],ls=pose[POSE.LEFT_SHOULDER],rs=pose[POSE.RIGHT_SHOULDER],lh=pose[POSE.LEFT_HIP],rh=pose[POSE.RIGHT_HIP];const ms={x:(ls.x+rs.x)/2,y:(ls.y+rs.y)/2},mh={x:(lh.x+rh.x)/2,y:(lh.y+rh.y)/2},sw=vd(ls,rs)||0.15;return{nose:n,lShoulder:ls,rShoulder:rs,lHip:lh,rHip:rh,midShoulder:ms,midHip:mh,shoulderW:sw,headTop:n.y-sw*0.55,chinY:n.y+sw*0.22,shoulderY:ms.y,chestY:(ms.y+mh.y)/2,waistY:mh.y,bodyCX:ms.x,bodyLX:ls.x-sw*0.25,bodyRX:rs.x+sw*0.25}}
+
+function handZone(wrist,bz){if(!bz||!wrist)return{v:'unknown',h:'unknown',combined:'unknown_unknown'};const wx=wrist.x,wy=wrist.y;let v='unknown',h='center';if(wy<bz.headTop)v='above_head';else if(wy<bz.chinY)v='head';else if(wy<bz.shoulderY+bz.shoulderW*0.12)v='shoulder';else if(wy<bz.chestY)v='chest';else if(wy<bz.waistY)v='waist';else v='below';if(wx<bz.bodyLX)h='left';else if(wx>bz.bodyRX)h='right';else if(Math.abs(wx-bz.bodyCX)<bz.shoulderW*0.18)h='center';else if(wx<bz.bodyCX)h='left_center';else h='right_center';return{v,h,combined:v+'_'+h}}
+
+function armFeat(sh,el,wr,bz){if(!sh||!el||!wr)return null;const sea=va(sh,el,wr),stw={x:wr.x-sh.x,y:wr.y-sh.y,z:(wr.z||0)-(sh.z||0)},alen=Math.hypot(stw.x,stw.y);return{seAngle:sea,stw,alen,raised:stw.y<-0.04,ext:sea>145,bent:sea<95,elOut:Math.abs(el.x-sh.x)>0.07,zone:handZone(wr,bz),wristToShoulderRatio:alen/(bz?.shoulderW||0.15)}}
+
+function extractHandFeat(lm){if(!lm||lm.length<21)return null;const w=lm[HKP.WRIST],flexions=FINGER_DEFS.map(fd=>fingerFlex(lm,fd)),flexBins=flexions.map(f=>f<0.35?1:0),tipRel=[],palmRef=Math.max(vd(w,lm[HKP.INDEX_MCP]),0.005),tipDists=[],midMcp=lm[HKP.MIDDLE_MCP],palmDir=[midMcp.x-w.x,midMcp.y-w.y,(midMcp.z||0)-(w.z||0)];for(const ti of TIPS){const t=lm[ti];tipRel.push(t.x-w.x,t.y-w.y,(t.z||0)-(w.z||0))}for(let i=0;i<TIPS.length;i++)for(let j=i+1;j<TIPS.length;j++)tipDists.push(vd(lm[TIPS[i]],lm[TIPS[j]])/palmRef);return{flexions,flexBins,tipRel,tipDists,palmDir,wrist:w,palmSize:palmRef,extendedCount:flexBins.reduce((a,b)=>a+b,0),extendedFingers:FINGER_DEFS.map((fd,i)=>flexBins[i]?fd.name:null).filter(Boolean),palmUp:palmDir[1]<-0.03,palmDown:palmDir[1]>0.03,palmForward:Math.abs(palmDir[2])>0.04&&palmDir[2]<0,landmarks:lm}}
+
+function extractFullBody(poseLM,handLMs,handLabels){const bz=bodyZones(poseLM);if(!bz)return null;const f={bodyZones:bz,leftArm:null,rightArm:null,leftFeat:null,rightFeat:null,dualHand:null};if(poseLM[POSE.LEFT_SHOULDER]&&poseLM[POSE.LEFT_ELBOW]&&poseLM[POSE.LEFT_WRIST])f.leftArm=armFeat(poseLM[POSE.LEFT_SHOULDER],poseLM[POSE.LEFT_ELBOW],poseLM[POSE.LEFT_WRIST],bz);if(poseLM[POSE.RIGHT_SHOULDER]&&poseLM[POSE.RIGHT_ELBOW]&&poseLM[POSE.RIGHT_WRIST])f.rightArm=armFeat(poseLM[POSE.RIGHT_SHOULDER],poseLM[POSE.RIGHT_ELBOW],poseLM[POSE.RIGHT_WRIST],bz);if(handLMs&&handLabels){for(let i=0;i<handLMs.length;i++){const hf=extractHandFeat(handLMs[i]),lbl=handLabels[i];if(lbl==='Left'){f.leftFeat=hf}else if(lbl==='Right'){f.rightFeat=hf}else{const hw=handLMs[i][HKP.WRIST],dL=f.leftArm?vd(hw,poseLM[POSE.LEFT_WRIST]):Infinity,dR=f.rightArm?vd(hw,poseLM[POSE.RIGHT_WRIST]):Infinity;if(dL<dR&&!f.leftFeat){f.leftFeat=hf;handLabels[i]='Left'}else if(!f.rightFeat){f.rightFeat=hf;handLabels[i]='Right'}}}}if(f.leftFeat&&f.rightFeat){const lw=f.leftFeat.wrist,rw=f.rightFeat.wrist,db=vd(lw,rw)/Math.max(f.leftFeat.palmSize,f.rightFeat.palmSize,0.005);let mt=Infinity;for(const ti of TIPS)for(const tj of TIPS)mt=Math.min(mt,vd(f.leftFeat.landmarks[ti],f.rightFeat.landmarks[tj]));f.dualHand={distBetween:db,handsTouching:mt<0.06,palmsFacing:(f.leftFeat.palmDir[2]||0)*(f.rightFeat.palmDir[2]||0)<0,flexSymmetry:1-FINGER_DEFS.reduce((s,_,i)=>s+Math.abs((f.leftFeat.flexions[i]||0)-(f.rightFeat.flexions[i]||0)),0)/5,sameHeight:Math.abs(lw.y-rw.y)<0.06,crossed:(lw.x-rw.x)*(f.leftFeat.wrist.x-f.rightFeat.wrist.x)>0.02}}return f}
+
+function buildTemplates(){const T={};function sng(l,c){T[l]={type:'single',label:l,...c}}function dul(l,c){T[l]={type:'dual',label:l,...c}}
+sng('0',{ec:[0,0],desc:'握拳'});sng('1',{ec:[1,2],req:['index'],forb:['middle','ring','pinky'],desc:'食指伸直'});sng('2',{ec:[2,3],req:['index','middle'],forb:['ring','pinky'],desc:'食指中指'});sng('3',{ec:[3,4],req:['index','middle','ring'],forb:['pinky'],desc:'三指'});sng('4',{ec:[4,5],req:['index','middle','ring','pinky'],desc:'四指'});sng('5',{ec:[5,5],desc:'五指张开'});sng('6',{ec:[2,2],req:['thumb','pinky'],forb:['index','middle','ring'],desc:'拇指小指'});sng('7',{ec:[3,3],req:['thumb','index','middle'],forb:['ring','pinky'],desc:'三指捏合'});sng('8',{ec:[2,2],req:['thumb','index'],forb:['middle','ring','pinky'],desc:'L形'});sng('9',{ec:[1,2],req:['index'],fr:[{fi:1,min:0.4,max:0.9}],desc:'食指弯曲'});sng('10',{ec:[2,3],req:['thumb','index'],desc:'拇指食指交叉'});
+sng('我',{ec:[1,2],req:['index'],vz:'chest',hz:'center',desc:'食指指胸口'});sng('你',{ec:[1,2],req:['index'],armExt:true,vz:'shoulder',hz:'center',desc:'食指指前'});sng('他',{ec:[2,2],req:['thumb','index'],vz:'shoulder',hz:'right',desc:'指侧方'});
+sng('知道',{ec:[1,2],req:['index'],vz:'head',hz:'center',desc:'食指指额头'});sng('想',{ec:[1,2],req:['index'],vz:'head',hz:'left_center',desc:'指太阳穴'});sng('喜欢',{ec:[3,4],req:['thumb','index','middle'],vz:'chest',hz:'center',desc:'三指指胸口'});sng('爱',{ec:[3,4],req:['thumb','index','middle'],vz:'chest',hz:'center',desc:'指心口'});sng('吃',{ec:[3,3],req:['thumb','index','middle'],vz:'head',hz:'center',desc:'三指送嘴边'});sng('喝',{ec:[2,2],req:['thumb','pinky'],vz:'head',hz:'center',desc:'举杯到嘴边'});sng('说',{ec:[2,3],req:['index','middle'],vz:'head',hz:'center',desc:'手指指嘴'});sng('看',{ec:[2,3],req:['index','middle'],vz:'head',hz:'center',desc:'手指指眼'});sng('听',{ec:[2,3],req:['index','middle','thumb'],vz:'head',hz:'right_center',desc:'手指指耳'});
+sng('你好',{ec:[4,5],vz:'shoulder',hz:'right_side',pFwd:true,desc:'手掌朝前'});sng('谢谢',{ec:[1,1],req:['thumb'],vz:'chest',hz:'center',desc:'竖拇指于胸前'});dul('对不起',{touch:true,pFace:true,vz:'chest',desc:'双手合十'});sng('再见',{ec:[4,5],vz:'shoulder',pFwd:true,desc:'挥手'});sng('欢迎',{ec:[4,5],pUp:true,vz:'waist',desc:'手掌朝上'});sng('请',{ec:[4,5],pUp:true,vz:'waist',desc:'请进手势'});
+sng('是',{ec:[2,2],req:['index','middle'],vz:'chest',desc:'食指中指并拢'});sng('不',{ec:[1,2],req:['index'],desc:'食指摆动'});sng('有',{ec:[2,2],req:['thumb','index'],desc:'拇指食指圈'});sng('没有',{ec:[0,0],desc:'握拳'});sng('能',{ec:[1,2],req:['thumb'],vz:'chest',desc:'拇指朝上'});sng('来',{ec:[1,2],req:['index'],vz:'chest',desc:'勾向自己'});sng('去',{ec:[1,2],req:['index'],armExt:true,desc:'食指指外'});
+dul('医生',{touch:true,vz:'chest',desc:'握手腕'});sng('护士',{ec:[3,4],req:['thumb','index','pinky'],vz:'shoulder',desc:'注射状'});sng('急诊',{ec:[2,3],req:['index','middle'],vz:'chest',desc:'食指中指交叉'});sng('住院',{ec:[2,3],req:['index','middle'],vz:'waist',desc:'并拢指下'});
+sng('水',{ec:[3,3],req:['thumb','index','middle'],vz:'head',hz:'center',desc:'举杯喝水'});sng('饭',{ec:[3,3],req:['thumb','index','middle'],vz:'head',hz:'center',desc:'吃饭状'});dul('家',{vz:'head',desc:'双手搭屋顶'});sng('电话',{ec:[2,2],req:['thumb','pinky'],vz:'head',desc:'打电话'});sng('钱',{ec:[2,2],req:['thumb','index'],desc:'钱币状'});sng('人',{ec:[2,2],req:['index','middle'],desc:'人字'});
+sng('上',{ec:[1,2],req:['index'],vz:'above_head',desc:'食指指上'});sng('下',{ec:[1,2],req:['index'],vz:'waist',desc:'食指指下'});sng('左',{ec:[1,2],req:['index'],hz:'left',desc:'指左'});sng('右',{ec:[1,2],req:['index'],hz:'right',desc:'指右'});sng('前',{ec:[4,5],armExt:true,pFwd:true,desc:'推前'});sng('后',{ec:[1,2],req:['thumb'],hz:'right',desc:'指后'});
+sng('好',{ec:[1,1],req:['thumb'],vz:'chest',desc:'竖拇指'});sng('坏',{ec:[1,1],req:['pinky'],desc:'竖小指'});sng('大',{ec:[4,5],armExt:true,desc:'双手张开'});sng('小',{ec:[2,2],req:['thumb','index'],desc:'微张'});
+dul('帮助',{vz:'chest',desc:'双手帮助'});dul('休息',{vz:'head',desc:'双手枕头部'});sng('睡觉',{ec:[4,5],vz:'head',hz:'right_center',desc:'手掌枕头部'});sng('时间',{ec:[1,2],req:['index'],vz:'chest',hz:'left_center',desc:'指手腕'});sng('工作',{ec:[2,3],req:['index','middle'],vz:'chest',desc:'并拢'});sng('学习',{ec:[2,3],req:['index','middle'],vz:'head',desc:'指太阳穴'});
+console.log('✅ 模板:'+Object.keys(T).length+'种');
+return T}
+const TEMPLATES=buildTemplates();
+
+function scoreTemplate(hf,af,tmpl,df){if(!hf&&!af)return 0;let s=0,w=0;if(tmpl.ec&&hf){w+=0.20;const ec=hf.extendedCount;s+=0.20*(ec>=tmpl.ec[0]&&ec<=tmpl.ec[1]?1:Math.max(0,1-Math.min(Math.abs(ec-tmpl.ec[0]),Math.abs(ec-tmpl.ec[1]))/3))}if(tmpl.req&&hf){w+=0.25;const ok=tmpl.req.filter(r=>{const i=FINGER_DEFS.findIndex(f=>f.name===r);return i>=0&&hf.flexBins[i]===1}).length;s+=0.25*(ok/tmpl.req.length)}if(tmpl.forb&&hf){w+=0.15;const ok=tmpl.forb.filter(r=>{const i=FINGER_DEFS.findIndex(f=>f.name===r);return i>=0&&hf.flexBins[i]===0}).length;s+=0.15*(ok/Math.max(1,tmpl.forb.length))}if(tmpl.vz&&af?.zone){w+=0.15;s+=0.15*(af.zone.v===tmpl.vz?1:0.35)}if(tmpl.hz&&af?.zone){w+=0.10;s+=0.10*(af.zone.h===tmpl.hz?1:0.4)}if(tmpl.armExt!==undefined&&af){w+=0.10;s+=0.10*(tmpl.armExt===af.ext?1:0.5)}if(tmpl.pFwd&&hf){w+=0.05;s+=0.05*(hf.palmForward?1:0.3)}if(tmpl.pUp&&hf){w+=0.05;s+=0.05*(hf.palmUp?1:0.3)}if(tmpl.fr&&hf){w+=0.05;const fr=tmpl.fr[0];s+=0.05*(hf.flexions[fr.fi]>=fr.min&&hf.flexions[fr.fi]<=fr.max?1:0.4)}if(tmpl.type==='dual'&&df){let dw=0;if(tmpl.touch!==undefined){dw+=0.25;s+=0.25*(df.handsTouching===tmpl.touch?1:0.2)}if(tmpl.pFace!==undefined){dw+=0.20;s+=0.20*(df.palmsFacing===tmpl.pFace?1:0.3)}dw+=0.20;s+=0.20*df.flexSymmetry;if(tmpl.vz&&af?.zone){dw+=0.15;s+=0.15*(af.zone.v===tmpl.vz?1:0.4)}dw+=0.20;s+=0.20*(df.sameHeight?1:0.3);w+=dw}return w>0?cl(s/w,0,1):0}
+
+function recognizeFull(ff){if(!ff)return{label:'未检测到',confidence:0,top3:[],isDual:false};const scores=[];const scoreH=(hf,af,side)=>{if(!hf&&!af)return[];const r=[];for(const[l,t]of Object.entries(TEMPLATES)){if(t.type!=='single')continue;const sc=scoreTemplate(hf,af,t,null);if(sc>0.05)r.push({label:l,score:sc,type:'single',side})}return r};const scoreD=(lh,la,rh,ra,df)=>{const r=[];for(const[l,t]of Object.entries(TEMPLATES)){if(t.type!=='dual')continue;const sL=scoreTemplate(lh,la,t,df),sR=scoreTemplate(rh,ra,t,df),sc=df?(sL+sR)/2*(0.5+0.5*df.flexSymmetry):Math.max(sL,sR);if(sc>0.05)r.push({label:l,score:cl(sc,0,1),type:'dual'})}return r};const ls=scoreH(ff.leftFeat,ff.leftArm,'left'),rs=scoreH(ff.rightFeat,ff.rightArm,'right');let ds=[];if(ff.leftFeat&&ff.rightFeat&&ff.dualHand)ds=scoreD(ff.leftFeat,ff.leftArm,ff.rightFeat,ff.rightArm,ff.dualHand);const all=[],hasD=ds.length>0;for(const s of ls)all.push({...s,score:s.score*(hasD?0.55:1.0)});for(const s of rs)all.push({...s,score:s.score*(hasD?0.55:1.0)});for(const s of ds)all.push({...s,score:s.score*1.4});const merged={};for(const s of all){if(!merged[s.label]||merged[s.label].score<s.score)merged[s.label]=s}const ranked=Object.values(merged).sort((a,b)=>b.score-a.score),top3=ranked.slice(0,3).map(r=>({label:r.label,confidence:Math.round(r.score*100)/100,type:r.type})),best=top3[0];return{label:best?.label||'未知',confidence:best?.confidence||0,top3,isDual:best?.type==='dual',leftBest:ls[0]||null,rightBest:rs[0]||null}}
+
+function smoothResult(r){S.history.push(r);if(S.history.length>S.histSize)S.history.shift();const cnt={};for(const h of S.history){if(!h||h.confidence<0.1)continue;cnt[h.label]=(cnt[h.label]||0)+1}let bestL=r?.label||'未知',bestC=0;for(const[l,c]of Object.entries(cnt)){if(c>bestC){bestC=c;bestL=l}}const sm={...r};if(bestC>=S.histSize*0.35){sm.label=bestL;const hc=S.history.filter(h=>h&&h.label===bestL).reduce((mx,h)=>Math.max(mx,h.confidence),0);sm.confidence=Math.max(sm.confidence,hc)}return sm}
+
+function drawAll(poseLM,handLMs,handLabels){const cvs=D.cvs,vid=D.vid,ctx=cvs.getContext('2d'),sr=D.videoStage.getBoundingClientRect();cvs.width=sr.width;cvs.height=sr.height;ctx.clearRect(0,0,cvs.width,cvs.height);const vw=vid.videoWidth,vh=vid.videoHeight,sc=Math.min(cvs.width/vw,cvs.height/vh),ox=(cvs.width-vw*sc)/2,oy=(cvs.height-vh*sc)/2,toCnv=p=>({x:(p.x||0)*vw*sc+ox,y:(p.y||0)*vh*sc+oy});if(poseLM&&poseLM.length>=25){const pts=poseLM.map(toCnv);ctx.strokeStyle='rgba(148,163,184,0.5)';ctx.lineWidth=2.5;ctx.shadowColor='rgba(148,163,184,0.2)';ctx.shadowBlur=6;for(const[i,j]of POSE_LINES){if(!poseLM[i]||!poseLM[j])continue;ctx.beginPath();ctx.moveTo(pts[i].x,pts[i].y);ctx.lineTo(pts[j].x,pts[j].y);ctx.stroke()}ctx.shadowBlur=0;for(let i=0;i<Math.min(25,poseLM.length);i++){if(!poseLM[i])continue;const isSh=[POSE.LEFT_SHOULDER,POSE.RIGHT_SHOULDER].includes(i),isEl=[POSE.LEFT_ELBOW,POSE.RIGHT_ELBOW].includes(i),isWr=[POSE.LEFT_WRIST,POSE.RIGHT_WRIST].includes(i),r=isSh?6:isEl?5:isWr?5:3;ctx.fillStyle=isSh?'#94a3b8':isEl?'#cbd5e1':isWr?'#f59e0b':'#64748b';ctx.beginPath();ctx.arc(pts[i].x,pts[i].y,r,0,Math.PI*2);ctx.fill()}if(poseLM[POSE.NOSE]){ctx.fillStyle='#f472b6';ctx.beginPath();ctx.arc(pts[POSE.NOSE].x,pts[POSE.NOSE].y,7,0,Math.PI*2);ctx.fill()}}const handColors=[{line:'rgba(59,130,246,0.85)',pt:'rgba(59,130,246,0.9)',tip:'#60a5fa',wrist:'#f59e0b',glow:'rgba(59,130,246,0.25)'},{line:'rgba(34,197,94,0.85)',pt:'rgba(34,197,94,0.9)',tip:'#4ade80',wrist:'#f472b6',glow:'rgba(34,197,94,0.25)'}];if(handLMs){for(let hi=0;hi<handLMs.length;hi++){const hlm=handLMs[hi],clr=handColors[hi]||handColors[0],pts=hlm.map(toCnv);ctx.shadowColor=clr.glow;ctx.shadowBlur=10;ctx.strokeStyle=clr.line;ctx.lineWidth=2;for(const[i,j]of HAND_LINES){ctx.beginPath();ctx.moveTo(pts[i].x,pts[i].y);ctx.lineTo(pts[j].x,pts[j].y);ctx.stroke()}ctx.shadowBlur=0;for(let i=0;i<pts.length;i++){const isTip=TIPS.includes(i),isWr=i===0;ctx.fillStyle=isWr?clr.wrist:isTip?clr.tip:clr.pt;ctx.strokeStyle='#fff';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(pts[i].x,pts[i].y,isWr?6:isTip?5:3.5,0,Math.PI*2);ctx.fill();ctx.stroke()}ctx.fillStyle=clr.wrist;ctx.beginPath();ctx.arc(pts[0].x,pts[0].y,7,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();const lbl=handLabels?.[hi]||(hi===0?'Left':'Right'),cx=pts.reduce((s,p)=>s+p.x,0)/pts.length,cy=Math.min(...pts.map(p=>p.y))-18;ctx.fillStyle=clr.wrist;ctx.font='bold 10px "PingFang SC","Microsoft YaHei",sans-serif';ctx.textAlign='center';ctx.fillText(lbl==='Left'?'🫲左':'🫱右',cx,cy)}}}
+
+function updateUI(ff){const r=S.result;if(!r)return;D.resWord.textContent=r.label;if(r.isDual)D.resWord.innerHTML=r.label+'<span style="font-size:0.6em;color:var(--accent);margin-left:6px;">双手</span>';D.resConf.textContent=r.confidence>0?`置信度: ${(r.confidence*100).toFixed(1)}%`:'等待...';D.resConf.style.color=r.confidence>=0.7?'var(--success)':r.confidence>=0.4?'var(--warning)':'var(--text3)';D.confFill.style.width=`${(r.confidence*100).toFixed(0)}%`;const lb=r.leftBest,la=ff.leftArm;if(lb){D.bodyCardL.querySelector('.bc-gesture').textContent=lb.label;D.bodyCardL.classList.add('active-left')}else{D.bodyCardL.querySelector('.bc-gesture').textContent='--';D.bodyCardL.classList.remove('active-left')}D.bodyCardL.querySelector('.bc-position').textContent=la?.zone?`📍${la.zone.v} ${la.zone.h}`:'位置: --';D.bodyCardL.querySelector('.bc-arm').textContent=la?`💪${la.ext?'伸直':la.bent?'弯曲':'自然'} 肘角${Math.round(la.seAngle||0)}°`:'手臂: --';const rb=r.rightBest,ra=ff.rightArm;if(rb){D.bodyCardR.querySelector('.bc-gesture').textContent=rb.label;D.bodyCardR.classList.add('active-right')}else{D.bodyCardR.querySelector('.bc-gesture').textContent='--';D.bodyCardR.classList.remove('active-right')}D.bodyCardR.querySelector('.bc-position').textContent=ra?.zone?`📍${ra.zone.v} ${ra.zone.h}`:'位置: --';D.bodyCardR.querySelector('.bc-arm').textContent=ra?`💪${ra.ext?'伸直':ra.bent?'弯曲':'自然'} 肘角${Math.round(ra.seAngle||0)}°`:'手臂: --';const tags=[];if(ff.bodyZones){if(la?.raised)tags.push('左臂抬起');if(ra?.raised)tags.push('右臂抬起');if(ff.dualHand?.handsTouching)tags.push('🤝双手接触');if(ff.dualHand?.crossed)tags.push('❌双臂交叉');if(ff.dualHand?.flexSymmetry>0.8)tags.push('🔄双手对称')}D.postureRow.innerHTML='<span style="font-size:0.7rem;color:var(--text4)">全身姿态:</span> '+(tags.length>0?tags.map(t=>`<span class="posture-tag">${t}</span>`).join(''):'<span style="font-size:0.7rem;color:var(--text4)">检测中...</span>');if(r.top3&&r.top3.length>0){D.candList.innerHTML=r.top3.map((item,i)=>{const rc=i===0?'r0':'',bc=item.confidence>=0.7?'h':item.confidence>=0.4?'m':'l';return`<div class="cand-row ${rc}"><span class="cand-rank">${i+1}</span><div class="cand-info"><div class="cand-word">${item.label}${item.type==='dual'?'<span style="font-size:0.6em;color:var(--accent)">双手</span>':''}</div></div><div class="cand-bar"><div class="cand-bar-fill ${bc}" style="width:${(item.confidence*100).toFixed(0)}%"></div></div><span class="cand-score">${(item.confidence*100).toFixed(1)}%</span></div>`}).join('')}D.resDesc.textContent=TEMPLATES[r.label]?.desc||''}
+
+async function initMP(){D.poseDot.className='d y';D.poseLabel.textContent='加载中...';D.handDot.className='d y';D.handLabel.textContent='加载中...';try{const vision=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/wasm');S.poseLM=await PoseLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task',delegate:'GPU'},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:0.4,minPosePresenceConfidence:0.4,minTrackingConfidence:0.4});S.mpPose=true;D.poseDot.className='d g';D.poseLabel.textContent='姿态就绪';S.handLM=await HandLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task',delegate:'GPU'},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:0.4,minHandPresenceConfidence:0.4,minTrackingConfidence:0.4});S.mpHand=true;D.handDot.className='d g';D.handLabel.textContent='手部就绪';toast('✅ 全身姿态+双手检测已就绪','s');return true}catch(e){console.error(e);toast('❌ 模型加载失败','e');return false}}
+
+async function startCam(){if(S.camRunning)return;try{stopCam();const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:S.facingMode,width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}},audio:false});D.vid.srcObject=stream;S.stream=stream;await D.vid.play();await new Promise(r=>{if(D.vid.readyState>=2)r();else D.vid.addEventListener('loadeddata',r,{once:true})});S.camRunning=true;D.btnCam.textContent='📷 运行中';D.btnCam.disabled=true;toast('📷 摄像头已启动','s')}catch(e){toast('❌ 摄像头失败: '+e.message,'e')}}
+function stopCam(){if(S.stream){S.stream.getTracks().forEach(t=>t.stop());S.stream=null}S.camRunning=false;D.btnCam.textContent='📷 启动';D.btnCam.disabled=false}
+async function flipCam(){S.facingMode=S.facingMode==='user'?'environment':'user';if(S.camRunning){stopCam();await startCam()}toast('🔄 已翻转')}
+
+async function loop(){S.rafId=requestAnimationFrame(loop);if(!S.camRunning)return;const now=performance.now();S.fc++;if(now-S.lastFpsT>=1000){S.fps=Math.round(S.fc/((now-S.lastFpsT)/1000));S.fc=0;S.lastFpsT=now;D.fpsV.textContent=S.fps}if(D.vid.readyState<2)return;const t0=performance.now();let pr=null,hr=null;if(S.poseLM)pr=S.poseLM.detectForVideo(D.vid,now);if(S.handLM)hr=S.handLM.detectForVideo(D.vid,now);const dt=performance.now()-t0;const plm=pr?.landmarks?.[0]||null,hlms=hr?.landmarks||[],hlbl=hr?.handedness?.map(h=>h[0]?.categoryName||'Unknown')||[];D.poseV.textContent=plm?'✅':'❌';D.handV.textContent=hlms.length;drawAll(plm,hlms,hlbl);if(!S.paused&&(plm||hlms.length>0)&&(now-S.lastRecog>=S.recogInt)){S.lastRecog=now;const i0=performance.now();const ff=extractFullBody(plm,hlms,hlbl);if(ff){const raw=recognizeFull(ff);S.result=smoothResult(raw);S.infTime=Math.round(performance.now()-i0);D.infV.textContent=S.infTime+'ms';updateUI(ff)}}D.perfL.textContent=`检测:${Math.round(dt)}ms | 推理:${S.infTime}ms`}
+
+D.btnCam.addEventListener('click',()=>{if(S.camRunning)stopCam();else startCam()});D.btnPause.addEventListener('click',()=>{S.paused=!S.paused;D.btnPause.textContent=S.paused?'▶️ 继续':'⏯️ 暂停';toast(S.paused?'⏸️ 已暂停':'▶️ 已恢复')});D.btnFlip.addEventListener('click',flipCam);
+document.addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();D.btnPause.click()}if(e.key==='f'||e.key==='F')flipCam();if((e.ctrlKey||e.metaKey)&&(e.key==='s'||e.key==='S')){e.preventDefault();const a=document.createElement('a');a.download='opencsl.png';a.href=D.cvs.toDataURL();a.click();toast('📸 截图保存')}});
+
+async function init(){console.log('🤟 OpenCSL v3.0');D.vocabN.textContent=Object.keys(TEMPLATES).length+'词';const ok=await initMP();if(!ok)return;S.rafId=requestAnimationFrame(loop);await startCam();console.log('🚀 就绪')}
+init().catch(e=>{console.error(e);toast('初始化失败: '+e.message,'e')});
+window.addEventListener('beforeunload',()=>{stopCam();if(S.rafId)cancelAnimationFrame(S.rafId);if(S.poseLM)S.poseLM.close();if(S.handLM)S.handLM.close()});
+</script>
+
+<div style="max-width:1600px;margin:0 auto;padding:0 14px 20px">
+<details style="background:var(--surface);border-radius:var(--radius);padding:14px 18px;cursor:pointer;border:1px solid var(--border)">
+<summary style="font-weight:700;color:#7aafff;font-size:0.92rem">📖 使用说明 · 快捷键 · 技术细节</summary>
+<div style="margin-top:12px;color:var(--text2);line-height:2.1;font-size:0.82rem">
+<p>🔹 <b>全身肢体识别</b>：MediaPipe Pose (33点身体关键点) + MediaPipe Hands (21×2手部关键点)</p>
+<p>🔹 <b>60种手势</b>：数字、代词、问候、身体位置相关(吃/喝/说/看/听/知道/想)、医疗、方位等</p>
+<p>🔹 <b>身体空间区域</b>：自动分析手部在头部/肩部/胸部/腰部位置，区分"我"(胸口)和"知道"(额头)</p>
+<p>🔹 <b>绘制说明</b>：灰色=身体骨骼 | 蓝色=左手 | 绿色=右手 | 粉色=鼻子 | 橙色=手腕</p>
+<p>🔹 <b>快捷键</b>：空格=暂停 | F=翻转摄像头 | Ctrl+S=截图</p>
+<p>🔹 试试: 食指指胸口="我" | 三指捏合放嘴边="吃" | 双手合十="对不起" | 竖拇指胸前="谢谢"</p>
+</div>
+</details>
+</div>
+
+</body>
+</html>
